@@ -78,14 +78,21 @@ def component_target_id(component: Any) -> str:
     return ""
 
 
-def first_at_target(event: Any) -> str:
-    """取消息链里第一个 At 的目标 ID（用于 ``/戳 @某人``）。"""
+def all_at_targets(event: Any) -> list[str]:
+    """取消息链里所有 At 的目标 ID（去重、保持顺序，用于 ``/戳 @A @B``）。"""
+    targets: list[str] = []
     for component in _iter_components(event):
         if _kind(component) == "At":
             target = component_target_id(component)
-            if target and target != "all":
-                return target
-    return ""
+            if target and target != "all" and target not in targets:
+                targets.append(target)
+    return targets
+
+
+def first_at_target(event: Any) -> str:
+    """取消息链里第一个 At 的目标 ID（用于 ``/戳 @某人``）。"""
+    targets = all_at_targets(event)
+    return targets[0] if targets else ""
 
 
 def reply_target(event: Any) -> str:
@@ -165,23 +172,24 @@ def _detect_native(event: Any, platform: str, settings: Settings) -> PokeSignal 
 
 
 def _detect_keyword(event: Any, platform: str, settings: Settings) -> PokeSignal | None:
-    """触发词通道：消息内容恰好等于某个触发词。"""
+    """触发词通道：消息包含触发词即可（忽略大小写、空白与标点）。"""
     if not settings.text_trigger_allowed(platform):
         return None
 
     text = as_str(_safe_call(event, "get_message_str")).strip()
     if not text:
         return None
-    normalized = text.lstrip("/／!！.。").strip().casefold()
+    normalized = _normalize_trigger_text(text)
     if not normalized:
         return None
 
-    triggers = {trigger.casefold() for trigger in settings.triggers}
-    if normalized not in triggers:
+    triggers = {_normalize_trigger_text(trigger) for trigger in settings.triggers}
+    triggers.discard("")
+    at_target = first_at_target(event)
+    if not _matches_trigger(normalized, triggers, has_at=bool(at_target)):
         return None
 
     self_id = as_str(_safe_call(event, "get_self_id"))
-    at_target = first_at_target(event)
     target_id = at_target or self_id
     if not target_id:
         return None
@@ -205,6 +213,30 @@ def _detect_keyword(event: Any, platform: str, settings: Settings) -> PokeSignal
 # ---------------------------------------------------------------------------
 # 小工具
 # ---------------------------------------------------------------------------
+
+
+_PUNCTUATION = "，。.,!！?？~～…、;；:：'\"“”‘’（）()【】[]<>《》"
+
+
+def _normalize_trigger_text(text: str) -> str:
+    """小写化并去掉空白、常见标点与开头的斜杠，方便宽松匹配触发词。"""
+    cleaned = "".join(
+        ch for ch in as_str(text).casefold()
+        if not ch.isspace() and ch not in _PUNCTUATION
+    )
+    return cleaned.lstrip("/／")
+
+
+def _matches_trigger(normalized: str, triggers: set[str], *, has_at: bool = False) -> bool:
+    """触发词匹配：完全相等、开头/结尾命中，带 @ 目标时句中命中也可以。"""
+    for trigger in triggers:
+        if not trigger:
+            continue
+        if normalized == trigger or normalized.startswith(trigger) or normalized.endswith(trigger):
+            return True
+        if has_at and trigger in normalized:
+            return True
+    return False
 
 
 def _safe_call(event: Any, name: str) -> Any:

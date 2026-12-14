@@ -89,30 +89,11 @@ DEFAULT_PROFILES: dict[str, PlatformProfile] = {
 #: 未知适配器的兜底画像：保证「任何平台都能跑」，只是没有拟真文案。
 FALLBACK_PROFILE = _profile("default")
 
-#: 「触发词」默认生效的平台（原生戳能力之外的平台）
-DEFAULT_TEXT_TRIGGER_PLATFORMS: tuple[str, ...] = (
-    "telegram",
-    "lark",
-    "wecom",
-    "wecom_ai_bot",
-    "weixin_oc",
-    "weixin_official_account",
-    "qq_official",
-    "qq_official_webhook",
-    "dingtalk",
-    "discord",
-    "slack",
-    "kook",
-    "line",
-    "misskey",
-    "mattermost",
-    "webchat",
-    "matrix",
-    "vocechat",
-)
+#: 「触发词」默认生效的平台：留空 = 全部平台（含 QQ，方便直接发「戳 @某人」）
+DEFAULT_TEXT_TRIGGER_PLATFORMS: tuple[str, ...] = ()
 
-#: 触发词是「入口」而不是「台词」，所以保留默认值，保证非 QQ 平台装上就能被戳。
-DEFAULT_TRIGGERS: tuple[str, ...] = ("戳一戳", "戳戳", "拍一拍", "戳我", "nudge")
+#: 触发词是「入口」而不是「台词」，所以保留默认值，保证装上就能被戳。
+DEFAULT_TRIGGERS: tuple[str, ...] = ("戳", "戳一戳", "戳戳", "拍一拍", "戳我", "戳一下", "戳一下我", "戳你", "拍拍", "poke", "nudge")
 
 #: 防骚扰触发后的动作
 HARASS_SILENT = "静默不回应"
@@ -251,11 +232,12 @@ class Settings:
     platforms: tuple[str, ...] = ()
     group_enabled: bool = True
     private_enabled: bool = True
-    only_self_target: bool = True
+    only_self_target: bool = False
     bot_nickname: str = "我"
     bot_aliases: dict[str, str] = field(default_factory=dict)
     """``{机器人ID: 名字}``，多机器人时给每个号一个名字（模板变量 ``{bot}``）。"""
-    user_cooldown: float = 3.0
+    user_cooldown: float = 0.0
+    streak_reset_seconds: int = 300
     dedupe_window_ms: int = 800
     quiet_enabled: bool = False
     quiet_start: int | None = None
@@ -264,18 +246,15 @@ class Settings:
     # ---- 发言 ----
     speech_enabled: bool = True
     speech_probability: int = 100
-    speech_mode: str = "权重随机"
     speech_at: bool = True
     speech_pool: tuple[dict, ...] = ()
-    combo_threshold: int = 5
-    combo_pool: tuple[dict, ...] = ()
 
     # ---- LLM ----
     llm_enabled: bool = False
     llm_probability: int = 100
-    llm_max_chars: int = 40
-    llm_timeout: float = 10.0
-    llm_per_minute: int = 5
+    llm_max_chars: int = 100
+    llm_timeout: float = 30.0
+    llm_per_minute: int = 30
     llm_system_prompt: str = ""
     llm_extra_prompt: str = ""
 
@@ -288,15 +267,17 @@ class Settings:
     native_fallback: bool = True
     chain_poke: bool = False
     link_mode: str = "发言与回戳独立"
+    follow_poke_threshold: int = 2
+    follow_poke_times: int = 1
 
     # ---- 防骚扰 ----
-    harass_enabled: bool = True
+    harass_enabled: bool = False
     harass_threshold: int = 5
     harass_action: str = HARASS_SILENT
     harass_pool: tuple[dict, ...] = ()
     harass_cooldown: float = 60.0
-    per_minute_limit: int = 30
-    group_per_minute_limit: int = 10
+    per_minute_limit: int = 0
+    group_per_minute_limit: int = 0
     """每个群各自每分钟最多回应几次；0 = 不限制。"""
 
     # ---- 指令 ----
@@ -305,7 +286,7 @@ class Settings:
     active_poke_enabled: bool = True
     active_poke_admin_only: bool = False
     active_poke_default_times: int = 1
-    active_poke_cooldown: float = 5.0
+    active_poke_cooldown: float = 0.0
 
     # ---- 名单 ----
     group_whitelist: tuple[str, ...] = ()
@@ -319,7 +300,7 @@ class Settings:
     # ---- 人形化联动 ----
     humanoid_enabled: bool = False
     humanoid_state_path: str = ""
-    humanoid_silent_when_asleep: bool = True
+    humanoid_silent_when_asleep: bool = False
 
     # ---- 平台 ----
     profiles: dict[str, PlatformProfile] = field(default_factory=dict)
@@ -351,58 +332,58 @@ class Settings:
             platforms=as_str_list(base.get("启用平台")),
             group_enabled=as_bool(base.get("群聊启用"), True),
             private_enabled=as_bool(base.get("私聊启用"), True),
-            only_self_target=as_bool(base.get("只响应戳机器人"), True),
+            only_self_target=as_bool(base.get("只响应戳机器人"), False),
             bot_nickname=as_str(base.get("机器人昵称"), "我") or "我",
             bot_aliases=parse_bot_aliases(base.get("机器人别名")),
-            user_cooldown=float(as_int(base.get("用户冷却秒数"), 3, 0, 3600)),
+            user_cooldown=float(as_int(base.get("用户冷却秒数"), 0, 0, 3600)),
+            streak_reset_seconds=as_int(base.get("连续被戳清零秒数"), 300, 1, 86400),
             dedupe_window_ms=as_int(base.get("去重窗口毫秒"), 800, 0, 10000),
             quiet_enabled=as_bool(base.get("安静时段开关"), False),
             quiet_start=parse_hhmm(base.get("安静时段开始")),
             quiet_end=parse_hhmm(base.get("安静时段结束")),
             speech_enabled=as_bool(speech.get("发言开关"), True),
             speech_probability=as_int(speech.get("发言概率"), 100, 0, 100),
-            speech_mode=as_str(speech.get("选取模式"), "权重随机"),
             speech_at=as_bool(speech.get("附带艾特"), True),
             speech_pool=_normalize_pool(speech.get("发言模板")),
-            combo_threshold=as_int(speech.get("连击彩蛋阈值"), 5, 0, 1000),
-            combo_pool=_normalize_pool(speech.get("连击彩蛋模板")),
             llm_enabled=as_bool(llm.get("LLM台词开关"), False),
             llm_probability=as_int(llm.get("LLM触发概率"), 100, 0, 100),
-            llm_max_chars=as_int(llm.get("LLM最大字数"), 40, 1, 500),
-            llm_timeout=float(as_int(llm.get("LLM超时秒数"), 10, 1, 120)),
-            llm_per_minute=as_int(llm.get("LLM每分钟上限"), 5, 0, 120),
+            llm_max_chars=as_int(llm.get("LLM最大字数"), 100, 0, 2000),
+            llm_timeout=float(as_int(llm.get("LLM超时秒数"), 30, 1, 300)),
+            llm_per_minute=as_int(llm.get("LLM每分钟上限"), 30, 0, 600),
             llm_system_prompt=as_str(llm.get("LLM系统提示"), ""),
             llm_extra_prompt=as_str(llm.get("LLM附加要求"), ""),
             poke_back_enabled=as_bool(poke.get("回戳开关"), True),
             poke_back_probability=as_int(poke.get("回戳概率"), 100, 0, 100),
-            poke_back_times=as_int(poke.get("回戳次数"), 1, 0, 10),
+            poke_back_times=as_int(poke.get("回戳次数"), 1, 0, 50),
             poke_back_interval_ms=as_int(poke.get("回戳间隔毫秒"), 300, 0, 5000),
             prefer_native=as_bool(poke.get("优先原生回戳"), True),
             native_fallback=as_bool(poke.get("原生失败降级"), True),
             chain_poke=as_bool(poke.get("链式回戳（实验）"), False),
             link_mode=as_str(poke.get("联动模式"), "发言与回戳独立"),
-            harass_enabled=as_bool(harass.get("防骚扰开关"), True),
+            follow_poke_threshold=as_int(poke.get("跟戳触发阈值"), 2, 0, 100),
+            follow_poke_times=as_int(poke.get("跟戳次数"), 1, 0, 50),
+            harass_enabled=as_bool(harass.get("防骚扰开关"), False),
             harass_threshold=as_int(harass.get("每分钟阈值"), 5, 1, 600),
             harass_action=as_str(harass.get("触发动作"), HARASS_SILENT),
             harass_pool=_normalize_pool(harass.get("怼人模板")),
             harass_cooldown=float(as_int(harass.get("怼人冷却秒数"), 60, 0, 3600)),
-            per_minute_limit=as_int(harass.get("全局每分钟上限"), 30, 0, 600),
-            group_per_minute_limit=as_int(harass.get("群聊每分钟上限"), 10, 0, 600),
+            per_minute_limit=as_int(harass.get("全局每分钟上限"), 0, 0, 600),
+            group_per_minute_limit=as_int(harass.get("群聊每分钟上限"), 0, 0, 600),
             triggers=as_str_list(cmd.get("触发词")) or DEFAULT_TRIGGERS,
             text_trigger_platforms=as_str_list(cmd.get("文本触发平台"))
             or DEFAULT_TEXT_TRIGGER_PLATFORMS,
             active_poke_enabled=as_bool(cmd.get("主动戳开关"), True),
             active_poke_admin_only=as_bool(cmd.get("主动戳仅管理员"), False),
-            active_poke_default_times=as_int(cmd.get("主动戳默认次数"), 1, 1, 10),
-            active_poke_cooldown=float(as_int(cmd.get("主动戳冷却秒数"), 5, 0, 3600)),
+            active_poke_default_times=as_int(cmd.get("主动戳默认次数"), 1, 1, 100),
+            active_poke_cooldown=float(as_int(cmd.get("主动戳冷却秒数"), 0, 0, 3600)),
             group_whitelist=as_str_list(lists.get("群白名单")),
             group_blacklist=as_str_list(lists.get("群黑名单")),
             user_blacklist=as_str_list(lists.get("用户黑名单")),
             stats_enabled=as_bool(stats.get("统计开关"), True),
-            ranking_size=as_int(stats.get("排行榜长度"), 10, 1, 50),
+            ranking_size=as_int(stats.get("排行榜长度"), 10, 1, 100),
             humanoid_enabled=as_bool(humanoid.get("联动开关"), False),
             humanoid_state_path=as_str(humanoid.get("状态文件路径"), ""),
-            humanoid_silent_when_asleep=as_bool(humanoid.get("睡着时不回应"), True),
+            humanoid_silent_when_asleep=as_bool(humanoid.get("睡着时不回应"), False),
             profiles=profiles,
             custom_platforms=_custom_platform_names(custom_platforms),
         )
@@ -523,7 +504,6 @@ def _normalize_pool(value: Any) -> tuple[dict, ...]:
         pool.append(
             {
                 "text": text,
-                "weight": as_int(item.get("发言权重") or item.get("权重"), 1, 1, 1000),
                 "enabled": as_bool(item.get("启用发言", True), True),
             }
         )

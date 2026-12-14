@@ -131,7 +131,7 @@ class StatsStore:
         self._dirty = False
         self._last_save = 0.0
         self._lock = asyncio.Lock()
-        # 连击：仅内存，用于「连戳彩蛋」
+        # 连击：仅内存，用于「连击统计 / 跟戳」
         self._last_poke_at: dict[str, float] = {}
         self._streak: dict[str, int] = {}
 
@@ -197,7 +197,13 @@ class StatsStore:
     # ------------------------------------------------------------------
     # 记录
     # ------------------------------------------------------------------
-    def record_incoming(self, user_id: str, name: str = "", scope: str = "") -> int:
+    def record_incoming(
+        self,
+        user_id: str,
+        name: str = "",
+        scope: str = "",
+        streak_window: float = 300.0,
+    ) -> int:
         """记录一次「被戳」，返回**该机器人下**该用户今日被戳次数。
 
         ``scope`` 是 ``platform:self_id``；为空时退化为全体合并计数。
@@ -223,7 +229,7 @@ class StatsStore:
             all_scoped[user_key] = all_scoped.get(user_key, 0) + 1
             count = today_scoped[user_key]
         self._dirty = True
-        self._bump_streak(user_id, scope)
+        self._bump_streak(user_id, scope, streak_window)
         return count
 
     def record_outgoing(self, user_id: str, name: str = "") -> None:
@@ -240,7 +246,7 @@ class StatsStore:
     # ------------------------------------------------------------------
     # 连击
     # ------------------------------------------------------------------
-    def _bump_streak(self, user_id: str, scope: str = "", window: float = 45.0) -> int:
+    def _bump_streak(self, user_id: str, scope: str = "", window: float = 300.0) -> int:
         key = self._streak_key(user_id, scope)
         now = time.monotonic()
         last = self._last_poke_at.get(key)

@@ -8,7 +8,7 @@
   戳能力的平台，用「触发词 + 指令」模拟，回戳走各平台自己的拟真文案；
 - **回戳三级降级**：原生 API → Poke 消息段 → 拟真文案，任何一级失败都不会把
   异常抛给用户；
-- **发言引擎**：权重随机 / 轮换 / 洗牌袋三种模式，支持变量插值、连戳彩蛋；
+- **发言引擎**：模板等概率随机抽取，支持变量插值；
 - **LLM 台词**：可选让模型现场生成一句，带超时、字数上限与每分钟配额，失败自动
   回退模板；
 - **防骚扰**：同一用户 60 秒内被戳超过阈值就静默（可选怼一句），**不拉黑**；
@@ -19,7 +19,7 @@
 - **指令与工具**：``/戳``、``/戳状态``、``/戳榜``、``/戳帮助``，以及可选的
   LLM 函数工具 ``poke_user``。
 
-作者：娜莉灵 ｜ 版本：v1.91.84 ｜ 许可：MIT
+作者：娜莉灵 ｜ 版本：v1.91.86 ｜ 许可：MIT
 """
 
 from __future__ import annotations
@@ -40,6 +40,7 @@ try:  # AstrBot 标准加载方式：插件目录作为包导入
     from .poke_core.backends import PokeBackend
     from .poke_core.detect import (
         PokeSignal,
+        all_at_targets,
         detect_poke,
         first_at_target,
         reply_target,
@@ -54,6 +55,7 @@ except ImportError:  # pragma: no cover - 兼容以顶层模块方式加载
     from poke_core.backends import PokeBackend
     from poke_core.detect import (
         PokeSignal,
+        all_at_targets,
         detect_poke,
         first_at_target,
         reply_target,
@@ -71,25 +73,28 @@ except Exception:  # pragma: no cover
 
 
 PLUGIN_NAME = "新.戳一戳"
-PLUGIN_VERSION = "v1.91.84"
+PLUGIN_VERSION = "v1.91.86"
 SEEN_FLAG = "_superpoke_seen"
 HANDLED_FLAG = "_superpoke_handled"
+#: /戳 指令与 poke_user 工具允许的最大连戳次数
+MAX_POKE_TIMES = 100
 
 #: LLM 台词的内置系统提示（用户可在「LLM 系统提示」里整体覆盖）
 DEFAULT_LLM_SYSTEM = (
-    "你正在被聊天对象「戳一戳」。用你此刻的语气回一句就好："
-    "不要解释、不要加引号、不要写旁白，只输出这句话本身。"
+    "你正在被聊天对象「戳一戳」。请以你此刻的角色和心情自然回应，"
+    "语气、动作、表情、旁白都可以自由发挥，不必拘泥于单句格式。"
 )
 
 HELP_TEXT = f"""🫵 {PLUGIN_NAME} {PLUGIN_VERSION} · 使用说明
 
 【被动】别人戳你时自动回应
 · QQ：双击头像戳一戳，机器人会发言 / 回戳
-· 其他平台：发送触发词（默认「戳一戳」「戳戳」「拍一拍」「戳我」）触发
+· 其他平台：消息包含触发词即可（默认「戳」「戳一戳」「戳戳」「拍一拍」「戳我」「戳一下」「戳一下我」「戳你」「拍拍」「poke」「nudge」）
 
 【主动】用指令戳别人
-· /戳 @某人         —— 戳一下
-· /戳 @某人 3       —— 连戳三下
+· /戳 @某人         —— 戳一下（也可写作 /戳戳、/poke）
+· /戳 @某人 3       —— 连戳三下（3 / x3 / ×3 / 三次 / 3下 都认，最多 {MAX_POKE_TIMES} 次）
+· /戳 @A @B 3       —— 一次戳多个人
 · /戳 123456789     —— 按用户 ID 戳（非 QQ 平台可用）
 · 回复某人的消息 + /戳 —— 戳被回复的人
 
@@ -111,11 +116,10 @@ class SuperPokePlugin(Star):
         self._burst = BurstTracker(window=60.0)
         self._rng = random.Random()
         self._speech_pool = TemplatePool(())
-        self._combo_pool = TemplatePool(())
         self._harass_pool = TemplatePool(())
         self._pool_key: tuple | None = None
-        self._pool_spec: tuple[tuple, tuple, tuple, str] = ((), (), (), "权重随机")
-        self._pools: dict[str, tuple[TemplatePool, TemplatePool, TemplatePool]] = {}
+        self._pool_spec: tuple[tuple, tuple] = ((), ())
+        self._pools: dict[str, tuple[TemplatePool, TemplatePool]] = {}
         self._started_at = datetime.now()
         self._llm_windows: dict[str, deque[float]] = {}
         self._known_bots: set[str] = set()
@@ -186,12 +190,13 @@ class SuperPokePlugin(Star):
         # 多机器人隔离：冷却、限流、防骚扰、连击、模板轮换都按「哪个号」分开算
         scope = self._bot_scope(event)
         tag = self._tag(settings, self_id)
-        # 群聊防护用的作用域：每个群各自一份每分钟额度
-        group_scope = (
+        # 群聊作用域：群聊计数（防骚扰阈值 / 每分钟上限）按整群所有人合计
+        group_key = (
             f"{scope}|group:{signal.group_id}"
-            if signal.is_group and settings.group_per_minute_limit > 0
+            if signal.is_group and signal.group_id
             else ""
         )
+        group_scope = group_key if settings.group_per_minute_limit > 0 else ""
 
         # 本实例的多个号会同时收到同一条戳一戳（协议端广播）。
         # 目标如果是「另一只机器人」，说明这一份是回声，交给被戳的那个号自己回应，
@@ -234,7 +239,9 @@ class SuperPokePlugin(Star):
         # 顺序很关键：每次戳都要计数，且超过阈值必须**先于冷却**处理。
         # 否则冷却把中间的戳全挡掉，计数永远攒不满，怼人就永远不触发。
         user_key = f"{scope}|{signal.sender_id}"
-        burst = self._burst.note(user_key) if settings.harass_enabled else 0
+        # 群聊里按「整个群所有人」合计，私聊仍按单人
+        burst_key = group_key or user_key
+        burst = self._burst.note(burst_key) if settings.harass_enabled else 0
 
         if settings.harass_enabled and burst > settings.harass_threshold:
             self._limiter.touch_global(scope)
@@ -247,7 +254,7 @@ class SuperPokePlugin(Star):
                 f"按「{settings.harass_action}」处理",
             )
             if settings.harass_should_reply():
-                template = self._pick_harass(settings, scope)
+                template = self._pick_harass(settings, burst_key)
                 if template:
                     context = self._build_context(settings, signal, burst, burst, self_id)
                     text = render_template(template, context)
@@ -304,6 +311,7 @@ class SuperPokePlugin(Star):
                     signal.sender_id,
                     signal.sender_name,
                     scope,
+                    streak_window=settings.streak_reset_seconds,
                 )
                 streak = self._stats.streak(signal.sender_id, scope)
             await self._stats.save_if_due()
@@ -346,26 +354,50 @@ class SuperPokePlugin(Star):
             will_poke = self._decide(settings.poke_back_enabled, settings.poke_back_probability)
 
         # ---- 回戳 ----
-        if not will_poke:
-            return
         backend = PokeBackend(settings, self._logger)
-        target_id = signal.target_id if proxy_target else signal.sender_id
-        target_name = signal.target_name if proxy_target else signal.sender_name
-        outcome = await backend.poke(
-            event,
-            target_id=target_id,
-            target_name=target_name,
-            group_id=signal.group_id,
-            times=settings.poke_back_times,
-        )
-        if outcome.ok:
-            self._logger.info(
-                f"{tag} 回戳 {target_name or target_id} 成功（{outcome.message}）",
+        if will_poke:
+            target_id = signal.target_id if proxy_target else signal.sender_id
+            target_name = signal.target_name if proxy_target else signal.sender_name
+            outcome = await backend.poke(
+                event,
+                target_id=target_id,
+                target_name=target_name,
+                group_id=signal.group_id,
+                times=settings.poke_back_times,
             )
-        else:
-            self._logger.debug(
-                f"{tag} 回戳 {target_name or target_id} 未执行（{outcome.message}）",
+            if outcome.ok:
+                self._logger.info(
+                    f"{tag} 回戳 {target_name or target_id} 成功（{outcome.message}）",
+                )
+            else:
+                self._logger.debug(
+                    f"{tag} 回戳 {target_name or target_id} 未执行（{outcome.message}）",
+                )
+
+        # ---- 跟戳：同一人连续戳机器人达到阈值后，额外再跟戳 ----
+        if (
+            not proxy_target
+            and settings.follow_poke_times > 0
+            and settings.follow_poke_threshold > 0
+            and streak == settings.follow_poke_threshold
+        ):
+            follow = await backend.poke(
+                event,
+                target_id=signal.sender_id,
+                target_name=signal.sender_name,
+                group_id=signal.group_id,
+                times=settings.follow_poke_times,
             )
+            if follow.ok:
+                self._logger.info(
+                    f"{tag} 跟戳 {signal.sender_name or signal.sender_id} "
+                    f"×{settings.follow_poke_times}（连击 {streak}，"
+                    f"阈值 {settings.follow_poke_threshold}）成功（{follow.message}）",
+                )
+            else:
+                self._logger.debug(
+                    f"{tag} 跟戳 {signal.sender_name or signal.sender_id} 未执行（{follow.message}）",
+                )
 
     # ------------------------------------------------------------------
     # 发言合成：LLM 优先，失败/未配置时回退模板
@@ -389,7 +421,7 @@ class SuperPokePlugin(Star):
             if text:
                 self._llm_window(scope).append(asyncio.get_running_loop().time())
                 return text
-        template = self._pick_speech(settings, streak, scope)
+        template = self._pick_speech(scope)
         if not template:
             return None
         context = self._build_context(
@@ -470,7 +502,7 @@ class SuperPokePlugin(Star):
     # ------------------------------------------------------------------
     # 指令：/戳
     # ------------------------------------------------------------------
-    @filter.command("戳", alias={"poke"})
+    @filter.command("戳", alias={"poke", "戳戳", "戳一戳", "戳一下"})
     async def poke_command(self, event: AstrMessageEvent, arg: str = "") -> AsyncGenerator[Any, None]:
         """戳一戳指定用户。"""
         settings = self._settings()
@@ -492,39 +524,58 @@ class SuperPokePlugin(Star):
         if reason:
             return reason
 
-        target_id, times = self._parse_poke_args(event, arg, settings)
-        if not target_id:
+        targets, times = self._parse_poke_args(event, arg, settings)
+        if not targets:
             return (
                 "用法：/戳 @某人 [次数]　或　回复某人的消息后发送 /戳\n"
-                "非 QQ 平台可以写成 /戳 用户ID 3"
+                "非 QQ 平台可以写成 /戳 用户ID 3；也支持 x3 / ×3 / 三次 / 3下 和一次多个目标"
             )
 
+        scope = self._bot_scope(event)
         allowed, wait = self._limiter.check_user(
-            f"{self._bot_scope(event)}|cmd:{event.get_sender_id()}",
+            f"{scope}|cmd:{event.get_sender_id()}",
             settings.active_poke_cooldown,
         )
         if not allowed:
             return f"别急，{wait:.1f} 秒后再戳。"
-        self._limiter.touch_user(f"{self._bot_scope(event)}|cmd:{event.get_sender_id()}")
+        self._limiter.touch_user(f"{scope}|cmd:{event.get_sender_id()}")
 
         if settings.stats_enabled:
             await self._stats.load()
-            self._stats.record_outgoing(target_id)
+            for target_id in targets:
+                self._stats.record_outgoing(target_id)
             await self._stats.save_if_due()
 
         backend = PokeBackend(settings, self._logger)
-        outcome = await backend.poke(
-            event,
-            target_id=target_id,
-            target_name=target_id,
-            group_id=as_str(event.get_group_id()),
-            times=times,
-        )
-        if outcome.ok:
-            verb = "原生回戳" if outcome.method == "native" else "拟真回戳"
-            return f"已{verb} {target_id} ×{times} ✅"
+        succeeded: list[str] = []
+        failed: list[tuple[str, str]] = []
+        methods: dict[str, str] = {}
+        for target_id in targets:
+            outcome = await backend.poke(
+                event,
+                target_id=target_id,
+                target_name=target_id,
+                group_id=as_str(event.get_group_id()),
+                times=times,
+            )
+            if outcome.ok:
+                succeeded.append(target_id)
+                methods[target_id] = outcome.method
+            else:
+                failed.append((target_id, outcome.detail or "当前平台不支持"))
+
+        def _verb(target: str) -> str:
+            return "原生回戳" if methods.get(target) == "native" else "拟真回戳"
+
+        if succeeded and not failed:
+            verbs = {_verb(target) for target in succeeded}
+            verb = next(iter(verbs)) if len(verbs) == 1 else "回戳"
+            return f"已{verb} {'、'.join(succeeded)} ×{times} ✅"
+        if succeeded:
+            detail = "；".join(f"{target}（{reason}）" for target, reason in failed)
+            return f"已{_verb(succeeded[0])} {'、'.join(succeeded)} ×{times} ✅\n部分失败：{detail}"
         return (
-            f"戳失败了：{outcome.detail or '当前平台不支持'}\n"
+            f"戳失败了：{failed[0][1]}\n"
             "可以试试开启「原生失败降级」，或在「平台适配」里填一条拟真文案。"
         )
 
@@ -553,7 +604,7 @@ class SuperPokePlugin(Star):
             f"总开关：{'✅' if settings.enabled else '❌'}　"
             f"回戳：{'✅' if settings.poke_back_enabled else '❌'}　"
             f"发言：{'✅' if settings.speech_enabled else '❌'}",
-            f"发言模板：{len(settings.speech_pool)} 条（{settings.speech_mode}）",
+            f"发言模板：{len(settings.speech_pool)} 条",
             f"LLM 台词：{'✅' if settings.llm_enabled else '❌'}　"
             f"防骚扰：{'✅ ' + str(settings.harass_threshold) + '/分' if settings.harass_enabled else '❌'}",
             f"回戳次数：{settings.poke_back_times}　冷却：{settings.user_cooldown:.0f}s　"
@@ -624,7 +675,7 @@ class SuperPokePlugin(Star):
 
         Args:
             target_id(string): 目标用户的 ID，QQ 号或平台用户 ID
-            times(number): 戳的次数，范围 1-10，默认 1
+            times(number): 戳的次数，范围 1-100，默认 1
         """
         settings = self._settings()
         if not settings.enabled or not settings.active_poke_enabled:
@@ -632,7 +683,7 @@ class SuperPokePlugin(Star):
         target = as_str(target_id).strip()
         if not target:
             return "缺少目标用户 ID。"
-        times = max(1, min(int(times or 1), 10))
+        times = max(1, min(int(times or 1), MAX_POKE_TIMES))
         backend = PokeBackend(settings, self._logger)
         outcome = await backend.poke(
             event,
@@ -655,9 +706,7 @@ class SuperPokePlugin(Star):
 
     def _refresh_pools(self, settings: Settings) -> None:
         key = (
-            settings.speech_mode,
             settings.speech_pool,
-            settings.combo_pool,
             settings.harass_pool,
         )
         if key == self._pool_key:
@@ -665,25 +714,21 @@ class SuperPokePlugin(Star):
         self._pool_key = key
         self._pool_spec = (
             settings.speech_pool,
-            settings.combo_pool,
             settings.harass_pool,
-            settings.speech_mode,
         )
-        # 配置变了：所有号的轮换 / 洗牌袋状态一起重置
+        # 配置变了：所有号的模板池一起重建
         self._pools = {}
-        self._speech_pool = TemplatePool(settings.speech_pool, settings.speech_mode)
-        self._combo_pool = TemplatePool(settings.combo_pool, settings.speech_mode)
-        self._harass_pool = TemplatePool(settings.harass_pool, settings.speech_mode)
+        self._speech_pool = TemplatePool(settings.speech_pool)
+        self._harass_pool = TemplatePool(settings.harass_pool)
 
-    def _pools_for(self, scope: str) -> tuple[TemplatePool, TemplatePool, TemplatePool]:
-        """每个号各自一套模板池：轮换 / 洗牌袋状态互不干扰。"""
+    def _pools_for(self, scope: str) -> tuple[TemplatePool, TemplatePool]:
+        """每个号各自一套模板池（按号隔离随机抽取状态）。"""
         pools = self._pools.get(scope)
         if pools is None:
-            speech, combo, harass, mode = self._pool_spec
+            speech, harass = self._pool_spec
             pools = (
-                TemplatePool(speech, mode),
-                TemplatePool(combo, mode),
-                TemplatePool(harass, mode),
+                TemplatePool(speech),
+                TemplatePool(harass),
             )
             self._pools[scope] = pools
         return pools
@@ -735,9 +780,6 @@ class SuperPokePlugin(Star):
         """指令通用前置校验，返回错误文案或 None。"""
         if not settings.enabled:
             return f"{PLUGIN_NAME} 当前已被关闭。"
-        platform = as_str(event.get_platform_name()).lower()
-        if not settings.platform_allowed(platform):
-            return f"本平台（{platform or 'unknown'}）未启用戳一戳。"
         if require_active and not settings.active_poke_enabled:
             return "主动戳功能已关闭。"
         if require_active and settings.active_poke_admin_only and not event.is_admin():
@@ -749,25 +791,39 @@ class SuperPokePlugin(Star):
         event: AstrMessageEvent,
         arg: str,
         settings: Settings,
-    ) -> tuple[str, int]:
-        """解析 ``/戳`` 的目标与次数。"""
+    ) -> tuple[list[str], int]:
+        """解析 ``/戳`` 的目标与次数（支持多目标、x3 / ×3 / 三次 / 3下）。"""
         default_times = settings.active_poke_default_times
-        tokens = [token for token in as_str(arg).replace("，", " ").split() if token]
-        numbers = [token for token in tokens if token.isdigit()]
+        raw = as_str(arg).replace("，", " ").replace(",", " ")
+        tokens = [token for token in raw.split() if token]
 
-        target = first_at_target(event) or reply_target(event)
-        if target:
-            times = int(numbers[0]) if numbers else default_times
-            return target, max(1, min(times, 10))
+        targets = all_at_targets(event)
+        if not targets:
+            reply = reply_target(event)
+            if reply:
+                targets = [reply]
 
-        if not numbers:
-            return "", default_times
-        if len(numbers) >= 2:
-            return numbers[0], max(1, min(int(numbers[1]), 10))
-        first = numbers[0]
-        if len(first) >= 5:  # 长数字更可能是用户 ID，而不是次数
-            return first, default_times
-        return "", max(1, min(int(first), 10))
+        times: int | None = None
+        for token in tokens:
+            cleaned = token.strip().lower()
+            if cleaned.isdigit() and len(cleaned) >= 5:
+                if not targets:
+                    targets.append(cleaned)
+                continue
+            count = _parse_count_token(cleaned)
+            if count is not None:
+                if times is None:
+                    times = count
+                continue
+            candidate = cleaned.lstrip("@")
+            if candidate and not targets:
+                targets.append(candidate)
+
+        if times is None:
+            times = default_times
+        if not targets:
+            return [], default_times
+        return targets[:5], max(1, min(times, MAX_POKE_TIMES))
 
     def _build_context(
         self,
@@ -793,19 +849,13 @@ class SuperPokePlugin(Star):
             "platform": signal.platform,
         }
 
-    def _pick_speech(self, settings: Settings, streak: int, scope: str = "") -> str | None:
-        speech_pool, combo_pool, _ = self._pools_for(scope)
-        use_combo = (
-            settings.combo_threshold > 0
-            and streak >= settings.combo_threshold
-            and bool(combo_pool)
-        )
-        pool = combo_pool if use_combo else speech_pool
-        return pool.pick(self._rng)
+    def _pick_speech(self, scope: str = "") -> str | None:
+        speech_pool, _ = self._pools_for(scope)
+        return speech_pool.pick(self._rng)
 
     def _pick_harass(self, settings: Settings, scope: str = "") -> str | None:
         """防骚扰触发时取一条「怼人」文案；配了冷却就按冷却来（按号独立）。"""
-        _, _, harass_pool = self._pools_for(scope)
+        _, harass_pool = self._pools_for(scope)
         if not harass_pool:
             return None
         allowed, _ = self._limiter.check_user(
@@ -862,6 +912,41 @@ class SuperPokePlugin(Star):
         if probability <= 0:
             return False
         return random.randint(1, 100) <= probability
+
+
+_CN_DIGITS = {
+    "零": 0, "一": 1, "二": 2, "两": 2, "三": 3, "四": 4,
+    "五": 5, "六": 6, "七": 7, "八": 8, "九": 9,
+}
+
+
+def _parse_count_token(token: str) -> int | None:
+    """把 ``3`` / ``x3`` / ``×3`` / ``3次`` / ``3下`` / ``三次`` 解析成整数。"""
+    text = as_str(token).strip().casefold()
+    if not text:
+        return None
+    for suffix in ("次", "下", "下子"):
+        if text.endswith(suffix) and len(text) > len(suffix):
+            text = text[: -len(suffix)]
+            break
+    if text.startswith(("x", "×", "*")):
+        text = text[1:]
+    if not text:
+        return None
+    if text.isdigit():
+        return int(text)
+    if "十" in text:
+        left, _, right = text.partition("十")
+        if (left and left not in _CN_DIGITS) or (right and right not in _CN_DIGITS):
+            return None
+        tens = _CN_DIGITS.get(left, 1) if left else 1
+        ones = _CN_DIGITS.get(right, 0) if right else 0
+        value = tens * 10 + ones
+        return value if value > 0 else None
+    if len(text) == 1 and text in _CN_DIGITS:
+        value = _CN_DIGITS[text]
+        return value if value > 0 else None
+    return None
 
 
 def _now_minutes() -> int:

@@ -30,6 +30,7 @@ from __future__ import annotations
 import asyncio
 import json
 import os
+import random
 import sys
 import tempfile
 from types import SimpleNamespace
@@ -128,7 +129,7 @@ def base_config(**overrides) -> dict:
     config = {
         "基础设置": {"用户冷却秒数": 0, "每分钟上限": 100},
         "发言设置": {"发言模板": [speech_item("呜")]},
-        "回戳设置": {"回戳次数": 1},
+        "回戳设置": {"回戳次数": 1, "跟戳次数": 0},
         "防骚扰": {"防骚扰开关": False},
         "平台适配": {
             "aiocqhttp": {"拟真文案": "（{bot} 戳了戳 {target}）"},
@@ -220,6 +221,23 @@ async def case_schema_defaults() -> None:
     schema_path = os.path.join(PLUGIN_DIR, "_conf_schema.json")
     schema = json.load(open(schema_path, encoding="utf-8"))
 
+    obj_groups = []
+
+    def _collect_objects(node: dict) -> None:
+        if isinstance(node, dict):
+            if node.get("type") == "object" and isinstance(node.get("items"), dict):
+                obj_groups.append(node)
+                for sub in node["items"].values():
+                    _collect_objects(sub)
+
+    for top in schema.values():
+        _collect_objects(top)
+    check(
+        "所有对象分组默认折叠",
+        bool(obj_groups) and all(g.get("collapsed") is True for g in obj_groups),
+        str(len(obj_groups)),
+    )
+
     from astrbot.core.config.default import DEFAULT_VALUE_MAP
 
     def build(node: dict) -> dict:
@@ -238,12 +256,25 @@ async def case_schema_defaults() -> None:
 
     check("schema 共 11 个分组", len(schema) == 11, str(len(schema)))
     check("发言模板默认为空", settings.speech_pool == (), str(len(settings.speech_pool)))
-    check("彩蛋模板默认为空", settings.combo_pool == (), str(len(settings.combo_pool)))
+    check("默认跟戳阈值 2", settings.follow_poke_threshold == 2, str(settings.follow_poke_threshold))
+    check("默认跟戳次数 1", settings.follow_poke_times == 1, str(settings.follow_poke_times))
+    check("默认连击清零 300 秒", settings.streak_reset_seconds == 300, str(settings.streak_reset_seconds))
+    check("默认触发词含单字 戳", "戳" in settings.triggers)
+    check("默认文本触发全平台", settings.text_trigger_allowed("aiocqhttp") is True)
     check("怼人模板默认为空", settings.harass_pool == (), str(len(settings.harass_pool)))
     check("默认不启用 LLM", settings.llm_enabled is False)
-    check("默认启用防骚扰", settings.harass_enabled is True)
+    check("默认关闭防骚扰", settings.harass_enabled is False)
     check("默认防骚扰阈值 5", settings.harass_threshold == 5, str(settings.harass_threshold))
     check("默认触发动作是静默", settings.harass_action == "静默不回应", settings.harass_action)
+    check("默认不冷却", settings.user_cooldown == 0.0, str(settings.user_cooldown))
+    check("默认不限每分钟", settings.per_minute_limit == 0, str(settings.per_minute_limit))
+    check("默认不限群聊每分钟", settings.group_per_minute_limit == 0, str(settings.group_per_minute_limit))
+    check("默认响应任意戳", settings.only_self_target is False)
+    check("默认 LLM 字数上限 100", settings.llm_max_chars == 100, str(settings.llm_max_chars))
+    check("默认 LLM 超时 30", settings.llm_timeout == 30.0, str(settings.llm_timeout))
+    check("默认 LLM 每分钟上限 30", settings.llm_per_minute == 30, str(settings.llm_per_minute))
+    check("默认睡着也回应", settings.humanoid_silent_when_asleep is False)
+    check("默认触发词含 戳一下", "戳一下" in settings.triggers)
     check("默认不联动人形化", settings.humanoid_enabled is False)
     check(
         "aiocqhttp 支持原生戳",
@@ -732,6 +763,119 @@ async def case_multi_bot() -> None:
     check("B 号被戳自己会回", bool(hit), str(len(hit)))
 
 
+async def case_trigger_contains() -> None:
+    print("\n[20] 触发词放宽：包含即可触发")
+    plugin = make_plugin()
+    results_map = {}
+    for text in ("戳一戳呀", "！戳戳", "别戳我"):
+        event = build_event(text=text, platform="telegram", components=[Plain(text)])
+        capture_sends(event)
+        results = await run_handler(plugin, event)
+        results_map[text] = bool(results)
+    check("‘戳一戳呀’能触发", results_map["戳一戳呀"], str(results_map))
+    check("‘！戳戳’能触发", results_map["！戳戳"], str(results_map))
+    check("‘别戳我’结尾命中也能触发", results_map["别戳我"], str(results_map))
+
+
+async def case_command_variants() -> None:
+    print("\n[21] /戳 指令放宽：x3 / 三次 / 20 次 / 多目标")
+    plugin = make_plugin()
+
+    async def run(arg: str, targets: list[str]) -> list:
+        bot = FakeBot()
+        event = build_event(
+            text="戳",
+            components=[At(qq=t) for t in targets] + [Plain(" " + arg)],
+            bot=bot,
+        )
+        async for _ in plugin.poke_command(event, arg=arg):
+            pass
+        return [c for c in bot.calls if c[0] == "group_poke"]
+
+    calls = await run("x3", ["123456"])
+    check("x3 写成 3 次", len(calls) == 3, str(len(calls)))
+    calls = await run("三次", ["123456"])
+    check("中文数字 三次", len(calls) == 3, str(len(calls)))
+    calls = await run("20下", ["123456"])
+    check("20 次突破旧上限 10", len(calls) == 20, str(len(calls)))
+    calls = await run("2", ["111111", "222222"])
+    check(
+        "多目标分别戳",
+        len(calls) == 4 and {c[1].get("user_id") for c in calls} == {111111, 222222},
+        str(calls),
+    )
+
+
+async def case_single_cuo_trigger() -> None:
+    print("\n[22] 单字「戳」也能触发戳别人")
+    plugin = make_plugin()
+    bot = FakeBot()
+    event = build_event(
+        text="戳",
+        platform="aiocqhttp",
+        components=[Plain("戳")],
+        bot=bot,
+    )
+    results = await run_handler(plugin, event)
+    check("QQ 文本「戳」也能触发", bool(results), str(results))
+    check("文本「戳」触发回戳", any(c[0] == "group_poke" for c in bot.calls), str(bot.calls))
+
+    bot2 = FakeBot()
+    event2 = build_event(
+        text="戳",
+        platform="aiocqhttp",
+        components=[At(qq="54321"), Plain("戳")],
+        bot=bot2,
+    )
+    await run_handler(plugin, event2)
+    check(
+        "「戳 @某人」戳的是被 @ 的人",
+        any(c[1].get("user_id") == 54321 for c in bot2.calls),
+        str(bot2.calls),
+    )
+
+
+async def case_follow_poke() -> None:
+    print("\n[23] 跟戳：连续戳 2 次额外跟戳")
+    bot = FakeBot()
+    plugin = make_plugin(
+        base_config(**{"回戳设置": {"回戳次数": 1, "跟戳触发阈值": 2, "跟戳次数": 1}}),
+    )
+    await run_handler(plugin, build_event(components=[Poke(id="99999")], bot=bot))
+    first = len([c for c in bot.calls if c[0] == "group_poke"])
+    check("第 1 次不跟戳（只有普通回戳 1 次）", first == 1, str(bot.calls))
+    await run_handler(plugin, build_event(components=[Poke(id="99999")], bot=bot))
+    total = len([c for c in bot.calls if c[0] == "group_poke"])
+    check("第 2 次触发跟戳（共 3 次）", total == 3, str(bot.calls))
+
+
+async def case_group_harass_all() -> None:
+    print("\n[24] 群聊防骚扰阈值按全群所有人合计")
+    plugin = make_plugin(
+        base_config(**{"防骚扰": {"防骚扰开关": True, "每分钟阈值": 3, "触发动作": "静默不回应"}}),
+    )
+    outs = []
+    for uid in ("10001", "10002", "10003", "10004"):
+        outs.append(
+            await run_handler(
+                plugin,
+                build_event(components=[Poke(id="99999")], sender_id=uid, group_id="111"),
+            )
+        )
+    check("群聊前 3 个不同人各自回应", all(outs[i] for i in range(3)), str([len(o) for o in outs]))
+    check("第 4 个不同人触发全群阈值静默", outs[3] == [], str(len(outs[3])))
+
+
+async def case_random_template() -> None:
+    print("\n[25] 模板随机抽取：3 条模板都能被抽到")
+    from poke_core.templates import TemplatePool
+
+    pool = TemplatePool(tuple({"text": text, "enabled": True} for text in ("甲", "乙", "丙")))
+    rng = random.Random(20261214)
+    picks = {pool.pick(rng) for _ in range(30)}
+    check("3 条模板都能被随机抽到", picks == {"甲", "乙", "丙"}, str(picks))
+
+
 async def main() -> int:
     print("=" * 68)
     print("新.戳一戳 冒烟测试（真实 AstrBot 运行时）")
@@ -755,6 +899,12 @@ async def main() -> int:
     await case_custom_platform()
     await case_empty_templates()
     await case_multi_bot()
+    await case_trigger_contains()
+    await case_command_variants()
+    await case_single_cuo_trigger()
+    await case_follow_poke()
+    await case_group_harass_all()
+    await case_random_template()
     print("\n" + "=" * 68)
     print(f"通过 {len(PASSED)} 项，失败 {len(FAILED)} 项")
     for item in FAILED:
