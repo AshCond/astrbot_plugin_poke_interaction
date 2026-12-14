@@ -256,6 +256,7 @@ async def case_schema_defaults() -> None:
 
     check("schema 共 11 个分组", len(schema) == 11, str(len(schema)))
     check("发言模板默认为空", settings.speech_pool == (), str(len(settings.speech_pool)))
+    check("默认抽取方式随机", settings.speech_mode == "随机", settings.speech_mode)
     check("默认跟戳阈值 2", settings.follow_poke_threshold == 2, str(settings.follow_poke_threshold))
     check("默认跟戳次数 1", settings.follow_poke_times == 1, str(settings.follow_poke_times))
     check("默认连击清零 300 秒", settings.streak_reset_seconds == 300, str(settings.streak_reset_seconds))
@@ -874,6 +875,20 @@ async def case_random_template() -> None:
     rng = random.Random(20261214)
     picks = {pool.pick(rng) for _ in range(30)}
     check("3 条模板都能被随机抽到", picks == {"甲", "乙", "丙"}, str(picks))
+
+    seq = TemplatePool(tuple({"text": text, "enabled": True} for text in ("甲", "乙", "丙")), "顺序")
+    order = [seq.pick() for _ in range(7)]
+    check(
+        "顺序模式按列表循环",
+        order == ["甲", "乙", "丙", "甲", "乙", "丙", "甲"],
+        str(order),
+    )
+
+    from poke_core.settings import Settings as _S
+    migrated = _S.from_config({"发言设置": {"选取模式": "轮换"}})
+    check("旧值轮换迁移为顺序", migrated.speech_mode == "顺序", migrated.speech_mode)
+    migrated = _S.from_config({"发言设置": {"选取模式": "洗牌袋"}})
+    check("旧值洗牌袋迁移为随机", migrated.speech_mode == "随机", migrated.speech_mode)
 
 
 async def main() -> int:

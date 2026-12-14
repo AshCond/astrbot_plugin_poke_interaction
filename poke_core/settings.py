@@ -101,6 +101,20 @@ HARASS_SILENT_AND_REPLY = "静默并怼人"
 HARASS_REPLY_ONLY = "只怼人"
 
 
+def normalize_speech_mode(value: Any, default: str = "随机") -> str:
+    """把配置里的抽取方式归一为「随机 / 顺序」。
+
+    旧版曾提供「权重随机 / 轮换 / 洗牌袋」：权重随机、洗牌袋归为「随机」，
+    轮换归为「顺序」；未知值回落到默认值。
+    """
+    text = as_str(value, "").strip()
+    if text in ("顺序", "轮换"):
+        return "顺序"
+    if text in ("随机", "权重随机", "洗牌袋"):
+        return "随机"
+    return default
+
+
 # ---------------------------------------------------------------------------
 # 取值小工具
 # ---------------------------------------------------------------------------
@@ -246,6 +260,7 @@ class Settings:
     # ---- 发言 ----
     speech_enabled: bool = True
     speech_probability: int = 100
+    speech_mode: str = "随机"
     speech_at: bool = True
     speech_pool: tuple[dict, ...] = ()
 
@@ -343,6 +358,7 @@ class Settings:
             quiet_end=parse_hhmm(base.get("安静时段结束")),
             speech_enabled=as_bool(speech.get("发言开关"), True),
             speech_probability=as_int(speech.get("发言概率"), 100, 0, 100),
+            speech_mode=normalize_speech_mode(speech.get("选取模式"), "随机"),
             speech_at=as_bool(speech.get("附带艾特"), True),
             speech_pool=_normalize_pool(speech.get("发言模板")),
             llm_enabled=as_bool(llm.get("LLM台词开关"), False),

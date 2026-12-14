@@ -18,7 +18,7 @@ tags:
   - 防骚扰
   - 多机器人
   - 人形化联动
-version: v1.91.86
+version: v1.91.87
 author: 娜莉灵
 repo: https://github.com/naliling/astrbot_plugin_poke_pony
 astrbot_version: ">=4.13.0"

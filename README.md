@@ -6,7 +6,7 @@
 
 > 把「戳一戳」做成所有平台通用的互动入口：QQ 原生戳、任意平台触发词、主动指令、跟戳、防骚扰、可选 LLM 台词，全部可配；插件一句台词都不预设。
 
-![version](https://img.shields.io/badge/version-v1.91.86-ff69b4)
+![version](https://img.shields.io/badge/version-v1.91.87-ff69b4)
 ![platform](https://img.shields.io/badge/platform-QQ%20%7C%20Telegram%20%7C%20Lark%20%7C%20WeCom%20%7C%20WeChat-2ea44f)
 ![python](https://img.shields.io/badge/python-3.10%2B-3776ab)
 ![license](https://img.shields.io/badge/license-MIT-blue)
@@ -53,7 +53,7 @@ QQ 用户原生回戳不依赖拟真文案，第二处可按需留空。其余�
 - 连击清零窗口默认 **300 秒（5 分钟）**，可配（1–86400 秒）；超过窗口没有新戳计数归零，可重新累计触发。
 
 ### 发言模板
-- 每次从已启用模板里**等概率随机抽取**（真随机，不再有抽取模式/权重/连击彩蛋）。
+- 抽取方式可选「随机」（默认，每次等概率抽一条，3 条也能抽全）或「顺序」（按模板列表从上到下循环）。无权重、洗牌袋、连击彩蛋；旧配置的「权重随机/洗牌袋」按随机处理，「轮换」按顺序处理。
 - 支持变量：`{sender}` `{sender_id}` `{target}` `{target_id}` `{bot}` `{group}` `{count}` `{streak}` `{time}` `{date}` `{platform}`；未知变量原样保留。
 
 ### LLM 现场生成台词（可选）
@@ -120,7 +120,8 @@ QQ 用户原生回戳不依赖拟真文案，第二处可按需留空。其余�
 | --- | --- | --- |
 | 发言开关 / 发言概率 | `true` / `100` | 是否说话 / 概率 0–100 |
 | 附带艾特 | `true` | 回应时 @ 戳你的人（支持 At 的平台） |
-| 发言模板 | `[]` | 模板列表；已启用项等概率随机抽取 |
+| 选取模式 | `随机` | 随机 = 等概率抽取；顺序 = 按列表循环；旧配置自动迁移 |
+| 发言模板 | `[]` | 模板列表；按选取模式抽取已启用项 |
 </details>
 
 <details>
@@ -248,7 +249,7 @@ astrbot_plugin_poke_pony/
 │   ├── settings.py         # 配置解析 + 平台画像 + 自定义平台
 │   ├── detect.py           # 跨平台戳一戳识别
 │   ├── backends.py         # 三级回戳降级
-│   ├── templates.py        # 模板引擎（等概率随机）
+│   ├── templates.py        # 模板引擎（随机 / 顺序）
 │   ├── stats.py            # 统计、连击、排行榜
 │   ├── ratelimit.py        # 冷却、防骚扰滑动窗口、全局限流
 │   └── humanoid.py         # 只读 humanoid_core 契约

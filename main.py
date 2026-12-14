@@ -19,7 +19,7 @@
 - **指令与工具**：``/戳``、``/戳状态``、``/戳榜``、``/戳帮助``，以及可选的
   LLM 函数工具 ``poke_user``。
 
-作者：娜莉灵 ｜ 版本：v1.91.86 ｜ 许可：MIT
+作者：娜莉灵 ｜ 版本：v1.91.87 ｜ 许可：MIT
 """
 
 from __future__ import annotations
@@ -73,7 +73,7 @@ except Exception:  # pragma: no cover
 
 
 PLUGIN_NAME = "新.戳一戳"
-PLUGIN_VERSION = "v1.91.86"
+PLUGIN_VERSION = "v1.91.87"
 SEEN_FLAG = "_superpoke_seen"
 HANDLED_FLAG = "_superpoke_handled"
 #: /戳 指令与 poke_user 工具允许的最大连戳次数
@@ -118,7 +118,7 @@ class SuperPokePlugin(Star):
         self._speech_pool = TemplatePool(())
         self._harass_pool = TemplatePool(())
         self._pool_key: tuple | None = None
-        self._pool_spec: tuple[tuple, tuple] = ((), ())
+        self._pool_spec: tuple[tuple, tuple, str] = ((), (), "随机")
         self._pools: dict[str, tuple[TemplatePool, TemplatePool]] = {}
         self._started_at = datetime.now()
         self._llm_windows: dict[str, deque[float]] = {}
@@ -604,7 +604,7 @@ class SuperPokePlugin(Star):
             f"总开关：{'✅' if settings.enabled else '❌'}　"
             f"回戳：{'✅' if settings.poke_back_enabled else '❌'}　"
             f"发言：{'✅' if settings.speech_enabled else '❌'}",
-            f"发言模板：{len(settings.speech_pool)} 条",
+            f"发言模板：{len(settings.speech_pool)} 条（{settings.speech_mode}）",
             f"LLM 台词：{'✅' if settings.llm_enabled else '❌'}　"
             f"防骚扰：{'✅ ' + str(settings.harass_threshold) + '/分' if settings.harass_enabled else '❌'}",
             f"回戳次数：{settings.poke_back_times}　冷却：{settings.user_cooldown:.0f}s　"
@@ -708,6 +708,7 @@ class SuperPokePlugin(Star):
         key = (
             settings.speech_pool,
             settings.harass_pool,
+            settings.speech_mode,
         )
         if key == self._pool_key:
             return
@@ -715,20 +716,21 @@ class SuperPokePlugin(Star):
         self._pool_spec = (
             settings.speech_pool,
             settings.harass_pool,
+            settings.speech_mode,
         )
-        # 配置变了：所有号的模板池一起重建
+        # 配置变了：所有号的模板池一起重建（顺序模式游标随之归零）
         self._pools = {}
-        self._speech_pool = TemplatePool(settings.speech_pool)
-        self._harass_pool = TemplatePool(settings.harass_pool)
+        self._speech_pool = TemplatePool(settings.speech_pool, settings.speech_mode)
+        self._harass_pool = TemplatePool(settings.harass_pool, settings.speech_mode)
 
     def _pools_for(self, scope: str) -> tuple[TemplatePool, TemplatePool]:
         """每个号各自一套模板池（按号隔离随机抽取状态）。"""
         pools = self._pools.get(scope)
         if pools is None:
-            speech, harass = self._pool_spec
+            speech, harass, mode = self._pool_spec
             pools = (
-                TemplatePool(speech),
-                TemplatePool(harass),
+                TemplatePool(speech, mode),
+                TemplatePool(harass, mode),
             )
             self._pools[scope] = pools
         return pools
