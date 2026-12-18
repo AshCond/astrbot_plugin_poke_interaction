@@ -1,24 +1,24 @@
 <p align="center">
-  <img src="logo.png" alt="新.戳一戳 logo" width="140" />
+  <img src="logo.png" alt="戳戳互动 logo" width="140" />
 </p>
 
-# 新.戳一戳
+# 戳戳互动
 
 > 把「戳一戳」做成所有平台通用的互动入口：QQ 原生戳、任意平台触发词、主动指令、跟戳、防骚扰、可选 LLM 台词，全部可配；插件一句台词都不预设。
 
-![version](https://img.shields.io/badge/version-v1.91.87-ff69b4)
+![version](https://img.shields.io/badge/version-v1.91.89-ff69b4)
 ![platform](https://img.shields.io/badge/platform-QQ%20%7C%20Telegram%20%7C%20Lark%20%7C%20WeCom%20%7C%20WeChat-2ea44f)
 ![python](https://img.shields.io/badge/python-3.10%2B-3776ab)
 ![license](https://img.shields.io/badge/license-MIT-blue)
 
-<sub>作者 **娜莉灵** · 插件 ID `娜莉灵/astrbot_plugin_poke_pony` · 显示名 **新.戳一戳**</sub>
+<sub>作者 **娜莉灵** · 插件 ID `娜莉灵/astrbot_plugin_poke_interaction` · 显示名 **戳戳互动**</sub>
 
 ---
 
 <details>
 <summary><b>🚀 快速上手（装上只填两处）</b></summary>
 
-1. 把 `astrbot_plugin_poke_pony` 整个文件夹放进 `AstrBot/data/plugins/`，重载插件。
+1. 把 `astrbot_plugin_poke_interaction` 整个文件夹放进 `AstrBot/data/plugins/`，重载插件。
 2. 在 WebUI 填两处：
 
 | 填哪里 | 填什么 | 例子 |
@@ -242,7 +242,7 @@ schema 给所有分组加了 `collapsed: true`，面板首次打开默认折叠�
 <summary><b>🧪 工程结构与测试</b></summary>
 
 ```
-astrbot_plugin_poke_pony/
+astrbot_plugin_poke_interaction/
 ├── main.py                 # 入口：事件监听、指令、LLM 台词、防骚扰、跟戳
 ├── logo.png                # 插件图标
 ├── poke_core/
@@ -274,5 +274,5 @@ python tests/load_test.py    # 28 项断言
 - [MIT](LICENSE) © 娜莉灵
 - 原版「戳一戳」插件作者 **TenmaGabriel0721**，原版源码保留在 [`original/`](original/)。
 - [AstrBot](https://github.com/AstrBotDevs/AstrBot)
-- [humanoid_core](https://github.com/naliling/humanoid_core_plugin)
+- [humanoid_core](https://github.com/AshCond/humanoid_core_plugin)
 </details>

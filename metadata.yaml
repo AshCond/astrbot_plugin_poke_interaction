@@ -1,7 +1,7 @@
-name: astrbot_plugin_poke_pony
-display_name: 新.戳一戳
+name: astrbot_plugin_poke_interaction
+display_name: 戳戳互动
 desc: >-
-  「新.戳一戳」不是又一个戳一戳。真正自定义：台词、触发词、平台、阈值全部你说了算，
+  「戳戳互动」不是又一个戳一戳。真正自定义：台词、触发词、平台、阈值全部你说了算，
   插件不预设一句台词；配置少不操心：装上只填两处（发言模板 + 拟真文案）就能用，
   其余默认值已经调好。QQ 原生戳一戳双向监听与自动回戳，Telegram / 飞书 / 企业微信 /
   微信个人号等无原生戳能力的平台用触发词模拟，还能用「自定义平台」接任意新适配器；
@@ -18,9 +18,9 @@ tags:
   - 防骚扰
   - 多机器人
   - 人形化联动
-version: v1.91.87
+version: v1.91.89
 author: 娜莉灵
-repo: https://github.com/naliling/astrbot_plugin_poke_pony
+repo: https://github.com/AshCond/astrbot_plugin_poke_interaction
 astrbot_version: ">=4.13.0"
 support_platforms:
   - aiocqhttp

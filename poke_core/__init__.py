@@ -1,4 +1,4 @@
-"""新.戳一戳 的核心引擎。
+"""戳戳互动 的核心引擎。
 
 模块划分：
 
@@ -13,4 +13,4 @@
 
 from __future__ import annotations
 
-__version__ = "1.91.87"
+__version__ = "1.91.89"

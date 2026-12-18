@@ -51,7 +51,7 @@ def check(name: str, condition: bool, detail: str = "") -> None:
 
 async def main() -> int:
     print("=" * 68)
-    print("新.戳一戳 装载测试（模拟 AstrBot 插件加载）")
+    print("戳戳互动 装载测试（模拟 AstrBot 插件加载）")
     print("=" * 68)
 
     # 1. 元数据校验
@@ -65,15 +65,15 @@ async def main() -> int:
         check("metadata.yaml 通过校验", True)
     except Exception as exc:
         check("metadata.yaml 通过校验", False, str(exc))
-    check("name = astrbot_plugin_poke_pony", metadata.get("name") == "astrbot_plugin_poke_pony", str(metadata.get("name")))
-    check("display_name = 新.戳一戳", metadata.get("display_name") == "新.戳一戳", str(metadata.get("display_name")))
+    check("name = astrbot_plugin_poke_interaction", metadata.get("name") == "astrbot_plugin_poke_interaction", str(metadata.get("name")))
+    check("display_name = 戳戳互动", metadata.get("display_name") == "戳戳互动", str(metadata.get("display_name")))
     check("author = 娜莉灵", metadata.get("author") == "娜莉灵", str(metadata.get("author")))
-    check("version = v1.91.87", metadata.get("version") == "v1.91.87", str(metadata.get("version")))
+    check("version = v1.91.89", metadata.get("version") == "v1.91.89", str(metadata.get("version")))
     check("目录名与 metadata.name 一致", PLUGIN_NAME == metadata.get("name"), f"{PLUGIN_NAME} vs {metadata.get('name')}")
     check("声明了多平台支持", len(metadata.get("support_platforms") or []) >= 5)
 
     # 2. 以 AstrBot 的包路径导入
-    temp_root = tempfile.mkdtemp(prefix="poke_pony_load_")
+    temp_root = tempfile.mkdtemp(prefix="poke_interaction_load_")
     target = os.path.join(temp_root, "data", "plugins", PLUGIN_NAME)
     try:
         shutil.copytree(
@@ -116,8 +116,8 @@ async def main() -> int:
         )
         expected_plugin_id = star_meta.plugin_id
         check(
-            "plugin_id 为 娜莉灵/astrbot_plugin_poke_pony",
-            expected_plugin_id == "娜莉灵/astrbot_plugin_poke_pony",
+            "plugin_id 为 娜莉灵/astrbot_plugin_poke_interaction",
+            expected_plugin_id == "娜莉灵/astrbot_plugin_poke_interaction",
             expected_plugin_id,
         )
         p_author, p_name = expected_plugin_id.split("/")
@@ -153,7 +153,7 @@ async def main() -> int:
         check("插件实例化成功", plugin is not None)
         check(
             "插件实例携带中文 plugin_id",
-            getattr(plugin, "plugin_id", "") == "娜莉灵/astrbot_plugin_poke_pony",
+            getattr(plugin, "plugin_id", "") == "娜莉灵/astrbot_plugin_poke_interaction",
             str(getattr(plugin, "plugin_id", None)),
         )
         check(
@@ -194,8 +194,8 @@ async def main() -> int:
             status_out.append(item)
         status_text = smoke.chain_text(status_out)
         check("/戳状态 有输出", "运行状态" in status_text, status_text[:80])
-        check("/戳状态 显示版本", "v1.91.87" in status_text, status_text[:80])
-        check("/戳状态 显示插件名", "新.戳一戳" in status_text, status_text[:80])
+        check("/戳状态 显示版本", "v1.91.89" in status_text, status_text[:80])
+        check("/戳状态 显示插件名", "戳戳互动" in status_text, status_text[:80])
         check("/戳状态 显示机器人", "机器人：" in status_text, status_text[:120])
         check("/戳状态 按号统计", "本号今日被戳" in status_text, status_text[:160])
 

@@ -1,4 +1,4 @@
-"""新.戳一戳 —— AstrBot 跨平台戳一戳增强插件。
+"""戳戳互动 —— AstrBot 跨平台戳一戳增强插件。
 
 功能总览
 --------
@@ -19,7 +19,7 @@
 - **指令与工具**：``/戳``、``/戳状态``、``/戳榜``、``/戳帮助``，以及可选的
   LLM 函数工具 ``poke_user``。
 
-作者：娜莉灵 ｜ 版本：v1.91.87 ｜ 许可：MIT
+作者：娜莉灵 ｜ 版本：v1.91.89 ｜ 许可：MIT
 """
 
 from __future__ import annotations
@@ -72,8 +72,8 @@ except Exception:  # pragma: no cover
     At = Plain = None  # type: ignore[assignment]
 
 
-PLUGIN_NAME = "新.戳一戳"
-PLUGIN_VERSION = "v1.91.87"
+PLUGIN_NAME = "戳戳互动"
+PLUGIN_VERSION = "v1.91.89"
 SEEN_FLAG = "_superpoke_seen"
 HANDLED_FLAG = "_superpoke_handled"
 #: /戳 指令与 poke_user 工具允许的最大连戳次数

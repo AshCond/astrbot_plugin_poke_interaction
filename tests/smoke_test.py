@@ -620,7 +620,7 @@ async def case_humanoid_asleep() -> None:
             }
         }
     }
-    tmpdir = tempfile.mkdtemp(prefix="poke_pony_state_")
+    tmpdir = tempfile.mkdtemp(prefix="poke_interaction_state_")
     path = os.path.join(tmpdir, "state.json")
     with open(path, "w", encoding="utf-8") as fh:
         json.dump(state, fh, ensure_ascii=False)
@@ -893,7 +893,7 @@ async def case_random_template() -> None:
 
 async def main() -> int:
     print("=" * 68)
-    print("新.戳一戳 冒烟测试（真实 AstrBot 运行时）")
+    print("戳戳互动 冒烟测试（真实 AstrBot 运行时）")
     print("=" * 68)
     await case_schema_defaults()
     await case_native_poke()
