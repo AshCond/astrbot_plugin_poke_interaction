@@ -12,7 +12,7 @@
 - **LLM 台词**：可选让模型现场生成一句，带超时、字数上限与每分钟配额，失败自动
   回退模板；
 - **防骚扰**：同一用户 60 秒内被戳超过阈值就静默（可选怼一句），**不拉黑**；
-- **人形化联动**：只读 humanoid_core 导出的版本化契约，睡着时不吵、情绪带进提示词；
+- **人形化联动**：只读 拟人生活伴侣 导出的版本化契约，睡着时不吵、情绪带进提示词；
 - **多机器人**：同一个 AstrBot 挂多个号时，冷却 / 限流 / 防骚扰 / 连击 / 模板轮换
   全部按号独立，协议端广播的「回声」自动忽略，`{bot}` 可按号配别名；
 - **数据看板**：今日/累计被戳次数、连击数、排行榜，KV 持久化；
@@ -229,7 +229,7 @@ class SuperPokePlugin(Star):
         ):
             # 这是最需要“看得见”的静默路径：否则使用者只会觉得戳了没反应。
             self._logger.info(
-                f"{tag} 人形化核心报告她正在睡觉，"
+                f"{tag} 拟人生活伴侣报告她正在睡觉，"
                 f"本次不回应 {signal.sender_name or signal.sender_id}"
                 f"（要睡着也回应：关掉「人形化联动 → 睡着时不回应」）",
             )
@@ -622,7 +622,7 @@ class SuperPokePlugin(Star):
                 lines.append(f"人形化：{humanoid.summary() or '已连接'}"
                              f"{'（睡眠中）' if humanoid.asleep else ''}")
             else:
-                lines.append("人形化：已开启，但没读到 humanoid_core 的契约")
+                lines.append("人形化：已开启，但没读到 拟人生活伴侣 的契约")
 
         if settings.in_quiet_hours(_now_minutes()):
             lines.append("😴 当前处于安静时段，不会回应")

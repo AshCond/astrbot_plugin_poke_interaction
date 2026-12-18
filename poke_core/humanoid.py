@@ -1,6 +1,6 @@
-"""人形化核心（humanoid_core）联动 —— 只读。
+"""拟人生活伴侣（拟人生活伴侣）联动 —— 只读。
 
-联动依据是 humanoid_core 主动导出的**版本化契约**：
+联动依据是 拟人生活伴侣 主动导出的**版本化契约**：
 
     state.json → roles[<bot_id>].self.contract   （v1，字段只加不改）
 
@@ -34,7 +34,7 @@ CONTRACT_VERSION = 1
 #: 常见位置（相对 data 根目录）
 _CANDIDATE_PATHS: tuple[str, ...] = (
     "plugin_data/humanoid_core/state.json",
-    "plugin_data/astrbot_plugin_humanoid_core/state.json",
+    "plugin_data/astrbot_plugin_humanoid_life/state.json",
 )
 
 #: 找不到时做一次有界搜索的限制（不扫全盘）
@@ -91,7 +91,7 @@ class HumanoidSnapshot:
 
 
 class HumanoidBridge:
-    """读取 humanoid_core 契约的只读桥。"""
+    """读取 拟人生活伴侣 契约的只读桥。"""
 
     def __init__(self, data_root: str | None = None, override_path: str = "") -> None:
         self._data_root = data_root or _default_data_root()

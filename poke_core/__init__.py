@@ -8,7 +8,7 @@
 - :mod:`poke_core.templates` 发言模板引擎（权重 / 轮换 / 洗牌袋）
 - :mod:`poke_core.stats`     统计与排行榜（KV 持久化）
 - :mod:`poke_core.ratelimit` 冷却、防骚扰滑动窗口与限流
-- :mod:`poke_core.humanoid`  只读 humanoid_core 的版本化契约
+- :mod:`poke_core.humanoid`  只读 拟人生活伴侣 的版本化契约
 """
 
 from __future__ import annotations

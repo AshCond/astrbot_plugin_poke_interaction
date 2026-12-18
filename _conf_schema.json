@@ -736,19 +736,19 @@
     "collapsed": true
   },
   "人形化联动": {
-    "description": "只读 humanoid_core 导出的契约（state.json 里的 roles[bot].self.contract v1）",
+    "description": "只读 拟人生活伴侣 导出的契约（state.json 里的 roles[bot].self.contract v1）",
     "type": "object",
     "items": {
       "联动开关": {
-        "description": "是否读取 humanoid_core 的状态",
+        "description": "是否读取 拟人生活伴侣 的状态",
         "type": "bool",
-        "hint": "开启后会读她的体感 / 体力 / 正在做什么 / 对你的好感度：睡着时不回应，情绪会带进 LLM 提示词。没装 humanoid_core 时静默跳过，不影响使用。",
+        "hint": "开启后会读她的体感 / 体力 / 正在做什么 / 对你的好感度：睡着时不回应，情绪会带进 LLM 提示词。没装 拟人生活伴侣 时静默跳过，不影响使用。",
         "default": false
       },
       "状态文件路径": {
         "description": "state.json 的完整路径（可选）",
         "type": "string",
-        "hint": "留空 = 自动找 data/plugin_data/humanoid_core/state.json（也会找 astrbot_plugin_humanoid_core）。你改过插件目录名时在这里手填。",
+        "hint": "留空 = 自动找 data/plugin_data/humanoid_core/state.json（也会找 astrbot_plugin_humanoid_life）。你改过插件目录名时在这里手填。",
         "default": ""
       },
       "睡着时不回应": {

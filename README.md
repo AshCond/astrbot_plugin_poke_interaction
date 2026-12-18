@@ -74,7 +74,7 @@ QQ 用户原生回戳不依赖拟真文案，第二处可按需留空。其余�
 - 「基础设置 → 机器人别名」按 `号=名字` 填写，例如 `3632823490=娜莉灵,2625379556=露娜`。
 
 ### 人形化联动（只读）
-- 装了 humanoid_core 时读取版本化契约，默认她睡着也回应（可打开「睡着时不回应」）；体感/体力/状态/好感进入 LLM 提示词。
+- 装了 拟人生活伴侣 时读取版本化契约，默认她睡着也回应（可打开「睡着时不回应」）；体感/体力/状态/好感进入 LLM 提示词。
 
 ### 数据看板与指令
 - 今日/累计被戳次数、活跃人数、`/戳榜` 排行榜；KV 持久化、节流落盘。
@@ -213,7 +213,7 @@ QQ 用户原生回戳不依赖拟真文案，第二处可按需留空。其余�
 
 | 键 | 默认 | 说明 |
 | --- | --- | --- |
-| 联动开关 | `false` | 是否读取 humanoid_core 契约 |
+| 联动开关 | `false` | 是否读取 拟人生活伴侣 契约 |
 | 状态文件路径 | `""` | 留空自动查找 |
 | 睡着时不回应 | `false` | 打开后 `body.asleep = true` 时静默 |
 </details>
@@ -252,7 +252,7 @@ astrbot_plugin_poke_interaction/
 │   ├── templates.py        # 模板引擎（随机 / 顺序）
 │   ├── stats.py            # 统计、连击、排行榜
 │   ├── ratelimit.py        # 冷却、防骚扰滑动窗口、全局限流
-│   └── humanoid.py         # 只读 humanoid_core 契约
+│   └── humanoid.py         # 只读 拟人生活伴侣 契约
 ├── tests/                  # smoke 105 项 + load 28 项断言
 ├── original/               # 原版 astrbot_plugin_poke 存档
 ├── _conf_schema.json       # 11 个分组，每项都有 hint，所有对象分组默认折叠
@@ -274,5 +274,5 @@ python tests/load_test.py    # 28 项断言
 - [MIT](LICENSE) © 娜莉灵
 - 原版「戳一戳」插件作者 **TenmaGabriel0721**，原版源码保留在 [`original/`](original/)。
 - [AstrBot](https://github.com/AstrBotDevs/AstrBot)
-- [humanoid_core](https://github.com/AshCond/humanoid_core_plugin)
+- [拟人生活伴侣](https://github.com/AshCond/astrbot_plugin_humanoid_life)
 </details>
